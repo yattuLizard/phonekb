@@ -21,7 +21,7 @@ cleanup() {
     trap - 0 HUP INT TERM
     set +e
     if [ -d "$g" ]; then
-        if [ "$(cat "$g/UDC" 2>/dev/null)" != '' ] || [ ! -r "$g/UDC" ]; then
+        if ! bound=$(cat "$g/UDC" 2>/dev/null) || [ -n "$bound" ]; then
             printf 'ERROR: unexpected UDC state; left %s untouched\n' "$g" >&2
             exit 1
         fi
