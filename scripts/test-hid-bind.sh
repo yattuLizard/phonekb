@@ -88,33 +88,39 @@ cleanup() {
     fi
 
     if [ "$safe" = 1 ]; then
-        [ ! -L "$c/keyboard" ] || rm "$c/keyboard" || rc=1
-        [ ! -L "$c/mouse" ] || rm "$c/mouse" || rc=1
-        [ ! -d "$c/strings/0x409" ] || rmdir "$c/strings/0x409" || rc=1
-        [ ! -d "$c" ] || rmdir "$c" || rc=1
-        [ ! -d "$m" ] || rmdir "$m" || rc=1
-        [ ! -d "$k" ] || rmdir "$k" || rc=1
-        [ ! -d "$g/strings/0x409" ] || rmdir "$g/strings/0x409" || rc=1
-        rmdir "$g" || rc=1
-    fi
-    if [ -e "$g" ]; then
-        printf 'ERROR: cleanup incomplete: %s; unplug USB and reboot\n' "$g" >&2
-        rc=1
+        printf '%s\n' 'Test gadget retained (unbound) until reboot'
     else
-        printf '%s\n' 'Cleanup: OK'
+        printf '%s\n' 'ERROR: test gadget state not verified; unplug USB and reboot' >&2
+        rc=1
     fi
     exit "$rc"
 }
 
 baseline || fail 'USB layout changed or cable attached; run probe-usb.sh'
-[ ! -e "$g" ] || fail 'Test gadget already exists; reboot before retry'
-mkdir "$g"
+[ ! -e "$g" ] || fail 'Test already attempted this boot; unplug USB and reboot'
+[ -d "$base/g2" ] || fail 'Unexpected gadget layout'
+for path in "$base"/*; do
+    [ -d "$path" ] || continue
+    case "$path" in "$stock"|"$base/g2") ;; *) fail 'Unexpected gadget layout' ;; esac
+done
+[ -d /sys/class/android_usb/android0 ] &&
+[ -d /sys/class/android_usb/android1 ] || fail 'USB device registry inconsistent; reboot'
+for path in /sys/class/android_usb/android[0-9]*; do
+    case "$path" in
+        /sys/class/android_usb/android0|/sys/class/android_usb/android1) ;;
+        *) fail 'Unexpected Android USB device; reboot' ;;
+    esac
+done
+
+# Do not remove the top-level gadget: android_device_destroy can leave a stale sysfs entry.
+mkdir "$g" || fail 'Gadget creation failed; unplug USB and reboot'
 trap cleanup 0
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 owner=$(cat "$g/UDC") || fail 'Cannot read UDC'
 [ -z "$owner" ] || fail 'Unexpected UDC binding'
+[ -d /sys/class/android_usb/android2 ] || fail 'USB device registration not verified'
 
 # pid.codes private test VID/PID; not unique, not for redistribution.
 printf '%s\n' 0x1209 > "$g/idVendor"
