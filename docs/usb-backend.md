@@ -8,7 +8,7 @@ Run the read-only probe with SELinux Enforcing. It does not create a gadget, cha
 
 From a checked-out copy of this branch on a PC with ADB and root authorization for the shell:
 ```sh
-adb shell su -c 'sh -s' < scripts/probe-usb.sh
+adb shell -T 'su -c "sh -s"' < scripts/probe-usb.sh
 ```
 
 Or run in Termux from the repository directory:
