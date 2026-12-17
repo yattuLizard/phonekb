@@ -49,7 +49,8 @@ trap cleanup 0
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-[ -z "$(cat "$g/UDC")" ] || fail 'Unexpected UDC binding'
+bound=$(cat "$g/UDC") || fail 'Cannot read UDC state'
+[ -z "$bound" ] || fail 'Unexpected UDC binding'
 
 mkdir "$k"
 printf '%s\n' 1 > "$k/protocol"
@@ -86,5 +87,6 @@ mkdir "$c"
 ln -s "$k" "$c/keyboard"
 ln -s "$m" "$c/mouse"
 [ -L "$c/keyboard" ] && [ -L "$c/mouse" ] || fail 'Link failed'
-[ -z "$(cat "$g/UDC")" ] || fail 'Unexpected UDC binding'
+bound=$(cat "$g/UDC") || fail 'Cannot read UDC state'
+[ -z "$bound" ] || fail 'Unexpected UDC binding'
 printf '%s\n' 'HID functions and config links: OK (unbound)'
