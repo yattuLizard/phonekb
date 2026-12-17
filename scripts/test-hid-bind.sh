@@ -3,7 +3,11 @@ set -eu
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
-[ "$#" -eq 1 ] && [ "$1" = --test-bind ] || fail 'Usage: sh test-hid-bind.sh --test-bind'
+[ "$#" -eq 1 ] || fail 'Usage: sh test-hid-bind.sh --test-bind | --test-bind-midi'
+case "$1" in
+    --test-bind|--test-bind-midi) mode=$1 ;;
+    *) fail 'Unknown test mode' ;;
+esac
 [ "$(id -u)" = 0 ] || fail 'Root required'
 [ "$(getenforce)" = Enforcing ] || fail 'SELinux must be Enforcing'
 [ "$(getprop ro.product.model)" = CPH2653 ] || fail 'Unsupported test device'
@@ -15,6 +19,7 @@ k=$g/functions/hid.keyboard
 m=$g/functions/hid.mouse
 c=$g/configs/c.1
 attempted=0
+restore_midi=0
 
 idle() {
     [ "$(getprop sys.usb.config)" = none ] &&
@@ -44,6 +49,45 @@ status() {
     done
 }
 
+midi_active() {
+    [ "$(getprop sys.usb.config)" = midi ] &&
+    [ "$(getprop sys.usb.state)" = midi ] &&
+    [ "$(getprop sys.usb.configfs)" = 1 ] &&
+    [ "$(getprop sys.usb.ffs.ready)" = 0 ] &&
+    [ "$(getprop init.svc.adbd)" = stopped ] &&
+    [ "$(cat "$base/g1/UDC")" = "$udc" ] &&
+    owner=$(cat "$base/g2/UDC") && [ -z "$owner" ]
+}
+
+resume_midi() {
+    if [ -e "$g" ]; then
+        owner=$(cat "$g/UDC") && [ -z "$owner" ] || return 1
+    fi
+    [ "$(settings get global adb_enabled)" = 0 ] || return 1
+    [ "$(getprop sys.usb.configfs)" = 1 ] || return 1
+    case "$(getprop sys.usb.config)" in
+        none)
+            for path in "$base/g1" "$base/g2"; do
+                owner=$(cat "$path/UDC") && [ -z "$owner" ] || return 1
+            done
+            setprop sys.usb.config midi || return 1
+            ;;
+        midi) ;;
+        *) return 1 ;;
+    esac
+    j=0
+    while [ "$j" -lt 10 ]; do
+        if midi_active; then
+            printf '%s\n' 'MIDI restore: OK'
+            return 0
+        fi
+        [ "$(getprop sys.usb.config)" = midi ] || return 1
+        sleep 1
+        j=$((j + 1))
+    done
+    return 1
+}
+
 cleanup() {
     rc=$?
     trap - 0 HUP INT TERM
@@ -71,13 +115,26 @@ cleanup() {
     if [ -d "$g" ]; then
         printf '%s\n' 'Test gadget retained until reboot'
     fi
+    if [ "$restore_midi" = 1 ]; then
+        if ! resume_midi; then
+            printf '%s\n' 'ERROR: MIDI restore not verified; unplug USB and reboot' >&2
+            rc=1
+        fi
+    fi
     exit "$rc"
 }
 
 status
 [ "$(settings get global adb_enabled)" = 0 ] || fail 'Turn off USB debugging in Settings'
-idle || fail 'Android USB is not idle; unplug USB and check the status above'
 [ "$(cat "$state")" = 'not attached' ] || fail 'Disconnect USB cable first'
+if [ -e "$g" ]; then
+    owner=$(cat "$g/UDC") || fail 'Cannot read test binding'
+    [ -z "$owner" ] || fail 'Test gadget already bound; reboot'
+fi
+for path in "$base"/*; do
+    [ -d "$path" ] || continue
+    case "$path" in "$base/g1"|"$base/g2"|"$g") ;; *) fail 'Unexpected gadget layout' ;; esac
+done
 
 [ -d /sys/class/android_usb/android0 ] &&
 [ -d /sys/class/android_usb/android1 ] || fail 'USB device registry inconsistent; reboot'
@@ -93,6 +150,20 @@ trap cleanup 0
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+if [ "$mode" = --test-bind-midi ]; then
+    midi_active || fail 'Expected MIDI-only USB mode'
+    restore_midi=1
+    setprop sys.usb.config none || fail 'Could not suspend MIDI'
+    j=0
+    while ! idle; do
+        [ "$j" -lt 10 ] || { status; fail 'Android USB did not become idle'; }
+        sleep 1
+        j=$((j + 1))
+    done
+    printf '%s\n' 'MIDI suspended: OK'
+else
+    idle || fail 'Android USB is not idle'
+fi
 if [ ! -e "$g" ]; then
     mkdir "$g" || fail 'Gadget creation failed; reboot'
     owner=$(cat "$g/UDC") || fail 'Cannot read UDC'
@@ -133,11 +204,18 @@ fi
 [ -d /sys/class/android_usb/android2 ] || fail 'USB device registration not verified; reboot'
 owner=$(cat "$g/UDC") || fail 'Cannot read UDC'
 [ -z "$owner" ] || fail 'Test gadget already bound; reboot'
-[ "$(cat "$g/idVendor")" = 0x1209 ] &&
-[ "$(cat "$g/idProduct")" = 0x0001 ] &&
-[ "$(cat "$g/bcdUSB")" = 0x0200 ] &&
-[ "$(cat "$g/strings/0x409/product")" = 'PhoneKB USB test' ] ||
-    fail 'Unexpected test gadget identity; reboot'
+vid=$(cat "$g/idVendor") || fail 'Cannot read idVendor'
+pid=$(cat "$g/idProduct") || fail 'Cannot read idProduct'
+bcd=$(cat "$g/bcdUSB") || fail 'Cannot read bcdUSB'
+product=$(cat "$g/strings/0x409/product") || fail 'Cannot read product'
+printf 'idVendor: %s\nidProduct: %s\nbcdUSB: %s\nproduct: %s\n' "$vid" "$pid" "$bcd" "$product"
+[ "$vid" = 0x1209 ] && [ "$pid" = 0x0001 ] &&
+[ "$product" = 'PhoneKB USB test' ] || fail 'Unexpected test gadget identity; reboot'
+# composite_setup() can update bcdUSB after a descriptor request.
+case "$bcd" in
+    0x0200|0x0201|0x0210) ;;
+    *) fail 'Unexpected USB version; reboot' ;;
+esac
 if [ -e "$g/max_speed" ]; then
     [ "$(cat "$g/max_speed")" = high-speed ] || fail 'Unexpected speed setting; reboot'
 fi
@@ -152,8 +230,13 @@ for link in "$c/"*; do
     case "$link" in "$c/keyboard"|"$c/mouse") ;; *) fail 'Unexpected configuration link; reboot' ;; esac
 done
 [ -L "$c/keyboard" ] && [ -L "$c/mouse" ] || fail 'Missing HID links; reboot'
-[ "$(readlink -f "$c/keyboard")" = "$(readlink -f "$k")" ] &&
-[ "$(readlink -f "$c/mouse")" = "$(readlink -f "$m")" ] || fail 'Wrong HID links; reboot'
+key_link=$(readlink -f "$c/keyboard") &&
+key_target=$(readlink -f "$k") &&
+mouse_link=$(readlink -f "$c/mouse") &&
+mouse_target=$(readlink -f "$m") &&
+[ -n "$key_target" ] && [ -n "$mouse_target" ] &&
+[ "$key_link" = "$key_target" ] && [ "$mouse_link" = "$mouse_target" ] ||
+    fail 'Wrong HID links; reboot'
 
 verify() {
     fn=$1

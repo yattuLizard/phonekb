@@ -14,7 +14,13 @@ Unplug USB. Turn off USB debugging and wireless debugging in Settings. Use the d
 su -c 'sh -s -- --test-bind' < scripts/test-hid-bind.sh
 ```
 
-The test requires the stock gadgets to be unbound and Android USB to be idle. It reuses the test gadget if present. Connect the test PC when prompted. No HID reports are sent. Do not change USB modes during the test.
+For MIDI-only mode, use the temporary suspension option:
+
+```sh
+su -c 'sh -s -- --test-bind-midi' < scripts/test-hid-bind.sh
+```
+
+This option requests USB mode `none` and restores `midi` after unbinding. The test requires the stock gadgets to be unbound and Android USB to be idle. It reuses the test gadget if present. Connect the test PC when prompted. No HID reports are sent. Do not change USB modes during the test.
 
 Unplug USB after the test and restore debugging settings if needed. If unbinding fails, reboot first. The test gadget is retained until reboot; do not remove it manually. VID/PID 1209:0001 is for private testing only.
 
