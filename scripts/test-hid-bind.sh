@@ -23,7 +23,9 @@ stock_matches() {
     [ "$(getprop sys.usb.configfs)" = 1 ] &&
     [ -d "$stock/configs/b.1" ] &&
     [ -L "$stock/configs/b.1/f1" ] &&
-    [ "$(readlink -f "$stock/configs/b.1/f1")" = "$stock/functions/ffs.adb" ] || return 1
+    target=$(readlink -f "$stock/configs/b.1/f1") &&
+    adb_fn=$(readlink -f "$stock/functions/ffs.adb") &&
+    [ "$target" = "$adb_fn" ] || return 1
     for cfg in "$stock"/configs/*; do
         [ -d "$cfg" ] || continue
         [ "$cfg" = "$stock/configs/b.1" ] || return 1
