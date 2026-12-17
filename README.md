@@ -1,6 +1,8 @@
 # PhoneKB
 
-Turn your rooted Android phone into a USB keyboard + trackpad. Plug into any computer via USB cable, open the app, type.
+Turn your Android phone into a keyboard + trackpad. This fork is developing a safer USB backend.
+
+> USB is disabled in this branch. Bluetooth only. Do not grant the app root.
 
 ## Features
 
@@ -10,21 +12,17 @@ Turn your rooted Android phone into a USB keyboard + trackpad. Plug into any com
 - **Text blast** — type into the text field and hit Send to output a string as keystrokes
 - **Side swap** — tap ⇄ to move trackpad between left/right side
 - **Landscape-only**, fullscreen, immersive
-- **21KB APK**, zero dependencies
+- Lightweight APK, zero dependencies
 
 ## Requirements
 
-- Rooted Android phone (KernelSU, Magisk, etc.)
-- USB gadget configfs support (most phones have this)
-- SELinux permissive (or appropriate policy for `/dev/hidg0`)
+- Android 9 or newer (Bluetooth HID availability depends on the device).
+- No app root permission required for Bluetooth.
+- USB: pending a verified backend and device capability checks. Keep SELinux Enforcing.
 
 ## How it works
 
-The app configures a USB HID composite gadget via configfs with two Report IDs:
-- **Report ID 1**: Keyboard (8-byte boot protocol)
-- **Report ID 2**: Mouse (buttons + relative X/Y/wheel)
-
-Both go through a single `/dev/hidg0` device. The host computer sees a standard USB keyboard and mouse — no drivers needed.
+Bluetooth uses separate Report IDs for keyboard and mouse in the existing combined HID descriptor. The legacy USB implementation is disabled because it changed the system USB configuration without reliable ownership or restoration, and exposed HID device permissions.
 
 ## Build
 
@@ -56,22 +54,17 @@ which isn't part of this suite.
 push and pull request (uploaded as a build artifact). This is the first
 environment that compiles the app from source in CI.
 
-## Install
+## Install (development build)
 
 ```bash
-adb install PhoneKB.apk
+adb install build/PhoneKB.apk
 ```
 
-## First-time setup
+Use the APK built from this source tree or the corresponding CI artifact. It is a debug-signed development build, not a production release. A different signing key may require uninstalling an earlier build first; doing so deletes its app data.
 
-The HID gadget must be configured once per boot (requires root):
+## USB preflight (read-only)
 
-```bash
-# Via ADB or Termux with root:
-su -c 'sh setup-hid.sh'
-```
-
-The app attempts this automatically on launch if `su` is available.
+See [USB preflight](docs/usb-backend.md).
 
 ## License
 

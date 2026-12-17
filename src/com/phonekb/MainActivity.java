@@ -26,14 +26,10 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.util.concurrent.Executor;
 
 public class MainActivity extends Activity {
 
-    private static final String HIDG = "/dev/hidg0";
     private static final int REQ_BT_PERMS = 1001;
 
     private static final byte[] HID_DESCRIPTOR = {
@@ -56,8 +52,6 @@ public class MainActivity extends Activity {
     private enum Mode { USB, BLUETOOTH }
     private Mode currentMode = Mode.USB;
 
-    private FileOutputStream hidFd;
-    private boolean usbReady = false;
 
     private BluetoothAdapter btAdapter;
     private BluetoothHidDevice btHidDevice;
@@ -101,7 +95,7 @@ public class MainActivity extends Activity {
         BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
         if (bm != null) btAdapter = bm.getAdapter();
 
-        new Thread(this::setupUsb).start();
+        showUsbUnavailable();
     }
 
     private void applyLayout() {
@@ -328,8 +322,7 @@ public class MainActivity extends Activity {
             try { btHidDevice.disconnect(btHostDevice); } catch (SecurityException ignored) {}
         }
         btReady = false;
-        if (!usbReady) new Thread(this::setupUsb).start();
-        setStatus("USB mode" + (usbReady ? " — READY" : " — no HID device"));
+        showUsbUnavailable();
     }
 
     private void switchToBluetooth() {
@@ -455,9 +448,7 @@ public class MainActivity extends Activity {
     }
 
     private void sendReport(byte[] report) {
-        if (currentMode == Mode.USB && usbReady) {
-            try { hidFd.write(report); hidFd.flush(); } catch (Exception ignored) {}
-        } else if (currentMode == Mode.BLUETOOTH && btReady && btHidDevice != null && btHostDevice != null) {
+        if (currentMode == Mode.BLUETOOTH && btReady && btHidDevice != null && btHostDevice != null) {
             try {
                 byte id = report[0];
                 byte[] data = new byte[report.length - 1];
@@ -467,43 +458,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- USB Setup ----
+    // ---- USB Backend (disabled until a verified, least-privilege backend exists) ----
 
-    private void setupUsb() {
-        try {
-            String script = getFilesDir() + "/setup-hid.sh";
-            extractAsset("setup-hid.sh", script);
-            String[] suPaths = {"/system/bin/su","/system/xbin/su","/sbin/su",
-                "/data/adb/ksu/bin/su","/data/adb/magisk/su","su"};
-            for (String su : suPaths) {
-                try {
-                    Process p = Runtime.getRuntime().exec(new String[]{su,"-c","sh "+script});
-                    if (p.waitFor() == 0) break;
-                } catch (Exception ignored) {}
-            }
-            Thread.sleep(500);
-        } catch (Exception ignored) {}
-        openUsbHid();
-    }
-
-    private void extractAsset(String name, String dest) {
-        try {
-            InputStream in = getAssets().open(name);
-            FileOutputStream out = new FileOutputStream(dest);
-            byte[] buf = new byte[4096]; int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            out.close(); in.close();
-        } catch (Exception ignored) {}
-    }
-
-    private void openUsbHid() {
-        File dev = new File(HIDG);
-        if (!dev.exists()) { setStatus("USB: no HID device — try BT mode"); return; }
-        try {
-            hidFd = new FileOutputStream(dev);
-            usbReady = true;
-            setStatus("PhoneKB READY — USB mode");
-        } catch (Exception e) { setStatus("USB: can't open " + HIDG); }
+    private void showUsbUnavailable() {
+        setStatus("USB disabled — tap USB to switch to Bluetooth");
     }
 
     // ---- UI Helpers ----
@@ -575,7 +533,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (hidFd != null) try { hidFd.write(new byte[]{1,0,0,0,0,0,0,0,0}); hidFd.close(); } catch (Exception ignored) {}
         if (btHidDevice != null) try { btHidDevice.unregisterApp(); } catch (SecurityException ignored) {}
     }
 
