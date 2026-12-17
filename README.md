@@ -2,7 +2,7 @@
 
 Turn your Android phone into a keyboard + trackpad. This fork is developing a safer USB backend.
 
-> **Development branch:** USB is temporarily disabled. Bluetooth is retained. Do not grant the app root or install the historical upstream APK. See [USB backend roadmap](docs/usb-backend.md).
+> USB is disabled in this branch. Bluetooth only. Do not grant the app root.
 
 ## Features
 
@@ -64,7 +64,7 @@ Use the APK built from this source tree or the corresponding CI artifact. It is 
 
 ## USB preflight (read-only)
 
-See [USB backend roadmap and commands](docs/usb-backend.md). This probe is separate from the Android app and does not change USB state.
+See [USB preflight](docs/usb-backend.md).
 
 ## License
 
