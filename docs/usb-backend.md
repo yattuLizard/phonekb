@@ -1,21 +1,21 @@
 # USB preflight
 
-Run on the phone with SELinux Enforcing. Do not grant PhoneKB root.
+Run on CPH2653 with SELinux Enforcing. Do not grant PhoneKB root.
 
 ```sh
 su -c 'sh -s' < scripts/probe-usb.sh
 ```
 
-## Enumeration test (CPH2653)
+## Enumeration test
 
-Reboot first. With USB unplugged and the stock gadget in ADB-only mode, run from Termux:
+Unplug USB. Turn off USB debugging and wireless debugging in Settings. Use the default USB mode with no data transfer. Run from Termux:
 
 ```sh
 su -c 'sh -s -- --test-bind' < scripts/test-hid-bind.sh
 ```
 
-Connect the test PC when prompted. No HID reports are sent. USB ADB is temporarily unavailable. Do not change USB modes during the test. The original binding is restored on exit where possible (90 polling iterations maximum).
+The test requires the stock gadgets to be unbound and Android USB to be idle. It reuses the test gadget if present. Connect the test PC when prompted. No HID reports are sent. Do not change USB modes during the test.
 
-The test retains its gadget unbound until reboot to avoid the Android USB device registry collision observed after gadget removal. Do not remove the gadget manually. One test per boot. If restoration fails, unplug USB and reboot. VID/PID 1209:0001 is for private testing only.
+Unplug USB after the test and restore debugging settings if needed. If unbinding fails, reboot first. The test gadget is retained until reboot; do not remove it manually. VID/PID 1209:0001 is for private testing only.
 
 USB input remains disabled in this build.
